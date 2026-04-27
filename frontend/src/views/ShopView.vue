@@ -203,10 +203,8 @@ const goToCheckout = () => {
     totalPrice: cartTotalPrice.value + shop.value.deliveryFee
   }
   
-  router.push({
-    path: '/checkout',
-    state: checkoutData
-  })
+  localStorage.setItem('checkoutData', JSON.stringify(checkoutData))
+  router.push('/checkout')
 }
 
 watch(shopId, () => {

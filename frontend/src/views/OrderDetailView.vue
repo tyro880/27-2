@@ -83,11 +83,11 @@
         <div class="order-detail-section-title">订单金额</div>
         <div class="order-detail-row">
           <span class="order-detail-label">商品小计</span>
-          <span class="order-detail-value">¥{{ (order.totalPrice - 4).toFixed(1) }}</span>
+          <span class="order-detail-value">¥{{ (order.totalPrice - (order.deliveryFee || 0)).toFixed(1) }}</span>
         </div>
         <div class="order-detail-row">
           <span class="order-detail-label">配送费</span>
-          <span class="order-detail-value">¥4.0</span>
+          <span class="order-detail-value">¥{{ (order.deliveryFee || 0).toFixed(1) }}</span>
         </div>
         <div class="order-detail-row" style="border-top: 1px solid #f0f0f0; padding-top: 12px; margin-top: 8px;">
           <span class="order-detail-label" style="font-weight: 600;">实付金额</span>

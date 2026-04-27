@@ -134,7 +134,8 @@ const submitOrder = async () => {
         address: form.value.address,
         name: form.value.name,
         phone: form.value.phone,
-        totalPrice: checkoutData.value.totalPrice
+        totalPrice: checkoutData.value.totalPrice,
+        deliveryFee: checkoutData.value.deliveryFee
       })
     })
     
@@ -161,8 +162,9 @@ const goBack = () => {
 }
 
 onMounted(() => {
-  if (route.state) {
-    checkoutData.value = route.state
+  const savedData = localStorage.getItem('checkoutData')
+  if (savedData) {
+    checkoutData.value = JSON.parse(savedData)
   }
 })
 </script>

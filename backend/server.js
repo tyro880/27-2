@@ -3,7 +3,7 @@ const cors = require('cors');
 const bodyParser = require('body-parser');
 
 const app = express();
-const PORT = 3000;
+const PORT = 8080;
 
 app.use(cors());
 app.use(bodyParser.json());
@@ -110,7 +110,7 @@ app.get('/api/shops/:id', (req, res) => {
 });
 
 app.post('/api/orders', (req, res) => {
-  const { shopId, items, address, name, phone, totalPrice } = req.body;
+  const { shopId, items, address, name, phone, totalPrice, deliveryFee } = req.body;
   
   if (!shopId || !items || items.length === 0 || !address || !name || !phone) {
     return res.status(400).json({ code: 400, message: '参数不完整' });
@@ -121,6 +121,8 @@ app.post('/api/orders', (req, res) => {
     return res.status(404).json({ code: 404, message: '店铺不存在' });
   }
   
+  const orderDeliveryFee = deliveryFee !== undefined ? deliveryFee : shop.deliveryFee;
+  
   const order = {
     id: orderIdCounter++,
     shopId,
@@ -130,6 +132,7 @@ app.post('/api/orders', (req, res) => {
     name,
     phone,
     totalPrice,
+    deliveryFee: orderDeliveryFee,
     status: 'pending',
     statusText: '等待商家接单',
     createdAt: new Date().toISOString()
