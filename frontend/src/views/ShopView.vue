@@ -447,12 +447,13 @@ const handleWebSocketMessage = (message) => {
       break
       
     case 'checkoutReady':
-      const { cartItems: checkoutCart, userCount, subtotal, deliveryFee, total, perPerson, shopId: checkoutShopId, shopName } = message
+      const { cartItems: checkoutCart, userCount, users, subtotal, deliveryFee, total, perPerson, shopId: checkoutShopId, shopName, roomId: msgRoomId } = message
       
       const checkoutData = {
         isGroupOrder: true,
-        roomId: currentRoomId.value,
+        roomId: msgRoomId || currentRoomId.value,
         userCount,
+        groupParticipants: users,
         shopId: checkoutShopId,
         shopName,
         deliveryFee,

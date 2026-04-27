@@ -19,7 +19,13 @@
         @click="goToOrderDetail(order.id)"
       >
         <div class="order-header">
-          <span class="order-shop-name">{{ order.shopName }}</span>
+          <div class="order-header-left">
+            <span class="order-shop-name">{{ order.shopName }}</span>
+            <template v-if="order.isGroupOrder">
+              <span class="group-badge">拼单</span>
+              <span class="group-count">{{ order.groupParticipants?.length || 0 }}人</span>
+            </template>
+          </div>
           <span 
             class="order-status" 
             :class="{ completed: order.status === 'completed' }"

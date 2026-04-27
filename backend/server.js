@@ -133,7 +133,7 @@ app.get('/api/shops/:id', (req, res) => {
 });
 
 app.post('/api/orders', (req, res) => {
-  const { shopId, items, address, name, phone, totalPrice, deliveryFee, originalPrice, discountAmount, appliedPromotion } = req.body;
+  const { shopId, items, address, name, phone, totalPrice, deliveryFee, originalPrice, discountAmount, appliedPromotion, isGroupOrder, roomId, groupParticipants, perPersonPrice } = req.body;
   
   if (!shopId || !items || items.length === 0 || !address || !name || !phone) {
     return res.status(400).json({ code: 400, message: '参数不完整' });
@@ -161,7 +161,11 @@ app.post('/api/orders', (req, res) => {
     appliedPromotion: appliedPromotion || null,
     status: 'pending',
     statusText: '等待商家接单',
-    createdAt: new Date().toISOString()
+    createdAt: new Date().toISOString(),
+    isGroupOrder: isGroupOrder || false,
+    roomId: roomId || null,
+    groupParticipants: groupParticipants || [],
+    perPersonPrice: perPersonPrice || 0
   };
   
   orders.unshift(order);
@@ -437,16 +441,25 @@ wss.on('connection', (ws) => {
           const total = subtotal + deliveryFee;
           const perPerson = total / userCount;
           
+          const participants = Array.from(room.users.values()).map(user => ({
+            id: user.id,
+            name: user.name,
+            isCreator: user.isCreator,
+            amount: perPerson
+          }));
+          
           broadcastToRoom(currentRoomId, {
             type: 'checkoutReady',
             cartItems: room.cartItems,
             userCount,
+            users: participants,
             subtotal,
             deliveryFee,
             total,
             perPerson,
             shopId: room.shopId,
-            shopName: shop ? shop.name : ''
+            shopName: shop ? shop.name : '',
+            roomId: currentRoomId
           });
           
           console.log(`房间 ${currentRoomId} 开始结算，人均: ${perPerson}`);

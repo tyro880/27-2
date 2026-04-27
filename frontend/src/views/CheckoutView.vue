@@ -168,24 +168,33 @@ const submitOrder = async () => {
   const subtotal = checkoutData.value.subtotal || (checkoutData.value.totalPrice - checkoutData.value.deliveryFee)
   const originalPrice = subtotal + checkoutData.value.deliveryFee
   
+  const orderData = {
+    shopId: checkoutData.value.shopId,
+    items: checkoutData.value.items,
+    address: form.value.address,
+    name: form.value.name,
+    phone: form.value.phone,
+    totalPrice: checkoutData.value.totalPrice,
+    deliveryFee: checkoutData.value.deliveryFee,
+    originalPrice,
+    discountAmount: checkoutData.value.discountAmount || 0,
+    appliedPromotion: checkoutData.value.appliedPromotion
+  }
+  
+  if (checkoutData.value.isGroupOrder) {
+    orderData.isGroupOrder = true
+    orderData.roomId = checkoutData.value.roomId
+    orderData.groupParticipants = checkoutData.value.groupParticipants
+    orderData.perPersonPrice = checkoutData.value.perPersonPrice
+  }
+  
   try {
     const response = await fetch('/api/orders', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({
-        shopId: checkoutData.value.shopId,
-        items: checkoutData.value.items,
-        address: form.value.address,
-        name: form.value.name,
-        phone: form.value.phone,
-        totalPrice: checkoutData.value.totalPrice,
-        deliveryFee: checkoutData.value.deliveryFee,
-        originalPrice,
-        discountAmount: checkoutData.value.discountAmount || 0,
-        appliedPromotion: checkoutData.value.appliedPromotion
-      })
+      body: JSON.stringify(orderData)
     })
     
     const result = await response.json()

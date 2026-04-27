@@ -108,6 +108,45 @@
         </div>
       </div>
       
+      <template v-if="order.isGroupOrder">
+        <div class="order-detail-section">
+          <div class="order-detail-section-title">
+            拼单信息
+            <span class="group-badge-small">拼单</span>
+          </div>
+          <div class="order-detail-row">
+            <span class="order-detail-label">房间号</span>
+            <span class="order-detail-value room-id-display">{{ order.roomId }}</span>
+          </div>
+          <div class="order-detail-row">
+            <span class="order-detail-label">参与人数</span>
+            <span class="order-detail-value">{{ order.groupParticipants?.length || 0 }} 人</span>
+          </div>
+          <div class="order-detail-row">
+            <span class="order-detail-label">人均应付</span>
+            <span class="order-detail-value" style="color: #ff6b35; font-weight: 600;">¥{{ order.perPersonPrice?.toFixed(2) || '0.00' }}</span>
+          </div>
+        </div>
+        
+        <div class="order-detail-section">
+          <div class="order-detail-section-title">参与人明细</div>
+          <div 
+            v-for="(participant, index) in order.groupParticipants" 
+            :key="participant.id" 
+            class="participant-row"
+          >
+            <div class="participant-info">
+              <span class="participant-avatar">{{ participant.name.charAt(0) }}</span>
+              <span class="participant-name">
+                {{ participant.name }}
+                <span v-if="participant.isCreator" class="creator-tag">发起人</span>
+              </span>
+            </div>
+            <span class="participant-amount">¥{{ participant.amount?.toFixed(2) || '0.00' }}</span>
+          </div>
+        </div>
+      </template>
+      
       <div class="order-detail-section">
         <div class="order-detail-section-title">订单信息</div>
         <div class="order-detail-row">
