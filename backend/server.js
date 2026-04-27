@@ -135,6 +135,8 @@ app.get('/api/shops/:id', (req, res) => {
 app.post('/api/orders', (req, res) => {
   const { shopId, items, address, name, phone, totalPrice, deliveryFee, originalPrice, discountAmount, appliedPromotion, isGroupOrder, roomId, groupParticipants, perPersonPrice } = req.body;
   
+  console.log('创建订单请求:', { isGroupOrder, roomId, groupParticipants, perPersonPrice, totalPrice });
+  
   if (!shopId || !items || items.length === 0 || !address || !name || !phone) {
     return res.status(400).json({ code: 400, message: '参数不完整' });
   }
@@ -145,6 +147,25 @@ app.post('/api/orders', (req, res) => {
   }
   
   const orderDeliveryFee = deliveryFee !== undefined ? deliveryFee : shop.deliveryFee;
+  
+  let processedParticipants = [];
+  let processedPerPersonPrice = perPersonPrice || 0;
+  
+  if (isGroupOrder && groupParticipants && groupParticipants.length > 0) {
+    const userCount = groupParticipants.length;
+    if (processedPerPersonPrice <= 0 && userCount > 0) {
+      processedPerPersonPrice = totalPrice / userCount;
+    }
+    
+    processedParticipants = groupParticipants.map(p => ({
+      id: p.id,
+      name: p.name,
+      isCreator: p.isCreator || false,
+      amount: p.amount || processedPerPersonPrice
+    }));
+    
+    console.log('处理后的参与人:', processedParticipants);
+  }
   
   const order = {
     id: orderIdCounter++,
@@ -164,8 +185,8 @@ app.post('/api/orders', (req, res) => {
     createdAt: new Date().toISOString(),
     isGroupOrder: isGroupOrder || false,
     roomId: roomId || null,
-    groupParticipants: groupParticipants || [],
-    perPersonPrice: perPersonPrice || 0
+    groupParticipants: processedParticipants,
+    perPersonPrice: processedPerPersonPrice
   };
   
   orders.unshift(order);
