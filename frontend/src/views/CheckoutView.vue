@@ -55,7 +55,26 @@
       </div>
       
       <div class="section">
-        <div class="section-title">订单金额</div>
+        <div class="section-title">
+          订单金额
+          <template v-if="checkoutData.isGroupOrder">
+            <span class="group-tag">(拼单)</span>
+          </template>
+        </div>
+        
+        <template v-if="checkoutData.isGroupOrder">
+          <div class="group-order-info">
+            <div class="group-info-row">
+              <span class="group-info-label">参与人数</span>
+              <span class="group-info-value">{{ checkoutData.userCount }} 人</span>
+            </div>
+            <div class="group-info-row">
+              <span class="group-info-label">房间号</span>
+              <span class="group-info-value room-id-display">{{ checkoutData.roomId }}</span>
+            </div>
+          </div>
+        </template>
+        
         <div class="summary-row">
           <span class="summary-label">商品小计</span>
           <span class="summary-value">¥{{ (checkoutData.subtotal || checkoutData.totalPrice - checkoutData.deliveryFee).toFixed(1) }}</span>
@@ -79,6 +98,19 @@
           <span class="label">合计</span>
           <span class="value">¥{{ checkoutData.totalPrice.toFixed(1) }}</span>
         </div>
+        
+        <template v-if="checkoutData.isGroupOrder">
+          <div class="split-summary">
+            <div class="split-title">💰 金额分摊</div>
+            <div class="split-row">
+              <span class="split-label">人均应付</span>
+              <span class="split-value">¥{{ checkoutData.perPersonPrice.toFixed(2) }}</span>
+            </div>
+            <div class="split-desc">
+              总金额 ¥{{ checkoutData.totalPrice.toFixed(2) }} ÷ {{ checkoutData.userCount }} 人
+            </div>
+          </div>
+        </template>
       </div>
       
       <div style="padding: 0 16px 80px;">

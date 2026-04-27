@@ -1,9 +1,16 @@
 const express = require('express');
 const cors = require('cors');
 const bodyParser = require('body-parser');
+const http = require('http');
+const WebSocket = require('ws');
 
 const app = express();
-const PORT = 8080;
+const PORT = 8081;
+const server = http.createServer(app);
+const wss = new WebSocket.Server({ server });
+
+const rooms = new Map();
+const ROOM_TIMEOUT = 15 * 60 * 1000;
 
 app.use(cors());
 app.use(bodyParser.json());
@@ -201,7 +208,292 @@ app.get('/api/orders/:id', (req, res) => {
   });
 });
 
-app.listen(PORT, () => {
+const generateRoomId = () => {
+  return Math.floor(100000 + Math.random() * 900000).toString();
+};
+
+const broadcastToRoom = (roomId, message, excludeWs = null) => {
+  const room = rooms.get(roomId);
+  if (!room) return;
+  
+  room.clients.forEach((ws) => {
+    if (ws !== excludeWs && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(message));
+    }
+  });
+};
+
+const updateRoomActivity = (roomId) => {
+  const room = rooms.get(roomId);
+  if (!room) return;
+  
+  room.lastActivity = Date.now();
+  
+  if (room.timeout) {
+    clearTimeout(room.timeout);
+  }
+  
+  room.timeout = setTimeout(() => {
+    console.log(`房间 ${roomId} 15分钟无操作，自动解散`);
+    broadcastToRoom(roomId, {
+      type: 'roomDisbanded',
+      message: '房间15分钟无操作，已自动解散'
+    });
+    
+    room.clients.forEach((ws) => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.close();
+      }
+    });
+    
+    rooms.delete(roomId);
+  }, ROOM_TIMEOUT);
+};
+
+wss.on('connection', (ws) => {
+  console.log('新的 WebSocket 连接');
+  let currentRoomId = null;
+  let userId = null;
+  let userName = null;
+
+  ws.on('message', (data) => {
+    try {
+      const message = JSON.parse(data);
+      console.log('收到消息:', message.type);
+      
+      switch (message.type) {
+        case 'createRoom': {
+          const { shopId, userId: creatorId, userName: creatorName } = message;
+          
+          if (!shopId || !creatorId) {
+            ws.send(JSON.stringify({ type: 'error', message: '参数不完整' }));
+            return;
+          }
+          
+          let roomId = generateRoomId();
+          while (rooms.has(roomId)) {
+            roomId = generateRoomId();
+          }
+          
+          const room = {
+            id: roomId,
+            shopId,
+            creatorId,
+            clients: new Set(),
+            users: new Map(),
+            cartItems: [],
+            lastActivity: Date.now(),
+            timeout: null
+          };
+          
+          room.clients.add(ws);
+          room.users.set(creatorId, { id: creatorId, name: creatorName || '用户' + creatorId.slice(-4), isCreator: true });
+          
+          rooms.set(roomId, room);
+          updateRoomActivity(roomId);
+          
+          currentRoomId = roomId;
+          userId = creatorId;
+          userName = creatorName || '用户' + creatorId.slice(-4);
+          
+          ws.send(JSON.stringify({
+            type: 'roomCreated',
+            roomId,
+            users: Array.from(room.users.values()),
+            cartItems: room.cartItems
+          }));
+          
+          console.log(`房间 ${roomId} 已创建，商家ID: ${shopId}`);
+          break;
+        }
+        
+        case 'joinRoom': {
+          const { roomId: joinRoomId, userId: joinerId, userName: joinerName } = message;
+          
+          if (!joinRoomId || !joinerId) {
+            ws.send(JSON.stringify({ type: 'error', message: '参数不完整' }));
+            return;
+          }
+          
+          const room = rooms.get(joinRoomId);
+          if (!room) {
+            ws.send(JSON.stringify({ type: 'error', message: '房间不存在' }));
+            return;
+          }
+          
+          room.clients.add(ws);
+          const isCreator = room.creatorId === joinerId;
+          room.users.set(joinerId, { id: joinerId, name: joinerName || '用户' + joinerId.slice(-4), isCreator });
+          
+          currentRoomId = joinRoomId;
+          userId = joinerId;
+          userName = joinerName || '用户' + joinerId.slice(-4);
+          
+          updateRoomActivity(joinRoomId);
+          
+          ws.send(JSON.stringify({
+            type: 'roomJoined',
+            roomId: joinRoomId,
+            shopId: room.shopId,
+            users: Array.from(room.users.values()),
+            cartItems: room.cartItems,
+            isCreator
+          }));
+          
+          broadcastToRoom(joinRoomId, {
+            type: 'userJoined',
+            user: { id: joinerId, name: userName, isCreator }
+          }, ws);
+          
+          console.log(`用户 ${joinerId} 加入房间 ${joinRoomId}`);
+          break;
+        }
+        
+        case 'updateCart': {
+          if (!currentRoomId) {
+            ws.send(JSON.stringify({ type: 'error', message: '未加入任何房间' }));
+            return;
+          }
+          
+          const room = rooms.get(currentRoomId);
+          if (!room) {
+            ws.send(JSON.stringify({ type: 'error', message: '房间不存在' }));
+            return;
+          }
+          
+          room.cartItems = message.cartItems || [];
+          updateRoomActivity(currentRoomId);
+          
+          broadcastToRoom(currentRoomId, {
+            type: 'cartUpdated',
+            cartItems: room.cartItems,
+            updatedBy: { id: userId, name: userName }
+          }, ws);
+          
+          ws.send(JSON.stringify({
+            type: 'cartUpdateConfirmed',
+            cartItems: room.cartItems
+          }));
+          
+          console.log(`房间 ${currentRoomId} 购物车已更新`);
+          break;
+        }
+        
+        case 'leaveRoom': {
+          if (currentRoomId) {
+            const room = rooms.get(currentRoomId);
+            if (room) {
+              room.clients.delete(ws);
+              room.users.delete(userId);
+              
+              broadcastToRoom(currentRoomId, {
+                type: 'userLeft',
+                user: { id: userId, name: userName }
+              });
+              
+              console.log(`用户 ${userId} 离开房间 ${currentRoomId}`);
+              
+              if (room.clients.size === 0) {
+                if (room.timeout) {
+                  clearTimeout(room.timeout);
+                }
+                rooms.delete(currentRoomId);
+                console.log(`房间 ${currentRoomId} 已解散`);
+              } else {
+                updateRoomActivity(currentRoomId);
+              }
+            }
+          }
+          
+          currentRoomId = null;
+          userId = null;
+          userName = null;
+          break;
+        }
+        
+        case 'startCheckout': {
+          if (!currentRoomId) {
+            ws.send(JSON.stringify({ type: 'error', message: '未加入任何房间' }));
+            return;
+          }
+          
+          const room = rooms.get(currentRoomId);
+          if (!room) {
+            ws.send(JSON.stringify({ type: 'error', message: '房间不存在' }));
+            return;
+          }
+          
+          if (room.creatorId !== userId) {
+            ws.send(JSON.stringify({ type: 'error', message: '只有发起人才能发起结算' }));
+            return;
+          }
+          
+          updateRoomActivity(currentRoomId);
+          
+          const userCount = room.users.size;
+          const subtotal = room.cartItems.reduce((sum, item) => sum + item.dish.price * item.count, 0);
+          const shop = shops.find(s => s.id === room.shopId);
+          const deliveryFee = shop ? shop.deliveryFee : 0;
+          const total = subtotal + deliveryFee;
+          const perPerson = total / userCount;
+          
+          broadcastToRoom(currentRoomId, {
+            type: 'checkoutReady',
+            cartItems: room.cartItems,
+            userCount,
+            subtotal,
+            deliveryFee,
+            total,
+            perPerson,
+            shopId: room.shopId,
+            shopName: shop ? shop.name : ''
+          });
+          
+          console.log(`房间 ${currentRoomId} 开始结算，人均: ${perPerson}`);
+          break;
+        }
+      }
+    } catch (error) {
+      console.error('WebSocket 消息处理错误:', error);
+      ws.send(JSON.stringify({ type: 'error', message: '消息处理失败' }));
+    }
+  });
+
+  ws.on('close', () => {
+    console.log('WebSocket 连接关闭');
+    if (currentRoomId) {
+      const room = rooms.get(currentRoomId);
+      if (room) {
+        room.clients.delete(ws);
+        room.users.delete(userId);
+        
+        broadcastToRoom(currentRoomId, {
+          type: 'userLeft',
+          user: { id: userId, name: userName }
+        });
+        
+        console.log(`用户 ${userId} 断开连接，离开房间 ${currentRoomId}`);
+        
+        if (room.clients.size === 0) {
+          if (room.timeout) {
+            clearTimeout(room.timeout);
+          }
+          rooms.delete(currentRoomId);
+          console.log(`房间 ${currentRoomId} 已解散`);
+        } else {
+          updateRoomActivity(currentRoomId);
+        }
+      }
+    }
+  });
+
+  ws.on('error', (error) => {
+    console.error('WebSocket 错误:', error);
+  });
+});
+
+server.listen(PORT, () => {
   console.log(`外卖点餐小程序后端服务器运行在 http://localhost:${PORT}`);
+  console.log(`WebSocket 服务运行在 ws://localhost:${PORT}`);
   console.log(`已加载 ${shops.length} 个商家数据`);
 });
