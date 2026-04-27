@@ -83,12 +83,23 @@
         <div class="order-detail-section-title">订单金额</div>
         <div class="order-detail-row">
           <span class="order-detail-label">商品小计</span>
-          <span class="order-detail-value">¥{{ (order.totalPrice - (order.deliveryFee || 0)).toFixed(1) }}</span>
+          <span class="order-detail-value">¥{{ ((order.originalPrice || order.totalPrice) - (order.deliveryFee || 0)).toFixed(1) }}</span>
         </div>
         <div class="order-detail-row">
           <span class="order-detail-label">配送费</span>
           <span class="order-detail-value">¥{{ (order.deliveryFee || 0).toFixed(1) }}</span>
         </div>
+        <template v-if="order.discountAmount > 0">
+          <div class="order-detail-row discount-row">
+            <span class="order-detail-label">
+              满减优惠
+              <span v-if="order.appliedPromotion" class="promotion-tag-small">
+                {{ order.appliedPromotion.description }}
+              </span>
+            </span>
+            <span class="order-detail-value discount-value">-¥{{ order.discountAmount.toFixed(1) }}</span>
+          </div>
+        </template>
         <div class="order-detail-row" style="border-top: 1px solid #f0f0f0; padding-top: 12px; margin-top: 8px;">
           <span class="order-detail-label" style="font-weight: 600;">实付金额</span>
           <span class="order-detail-value" style="font-weight: 600; color: #ff6b35; font-size: 18px;">

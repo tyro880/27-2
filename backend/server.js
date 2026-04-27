@@ -18,6 +18,10 @@ const shops = [
     deliveryFee: 5,
     minOrder: 20,
     tags: ['快餐', '汉堡', '炸鸡'],
+    promotions: [
+      { type: 'fullReduction', minAmount: 30, discount: 5, description: '满30减5' },
+      { type: 'fullReduction', minAmount: 50, discount: 12, description: '满50减12' }
+    ],
     dishes: [
       { id: 101, name: '香辣鸡腿堡', price: 18.8, image: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=spicy%20chicken%20burger%20sandwich%20food%20photo&image_size=square', description: '香辣鸡腿肉配生菜沙拉酱', sales: 230 },
       { id: 102, name: '原味鸡套餐', price: 29.9, image: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=original%20recipe%20fried%20chicken%20meal%20food%20photo&image_size=square', description: '三块原味鸡+中可乐', sales: 180 },
@@ -35,6 +39,10 @@ const shops = [
     deliveryFee: 6,
     minOrder: 19,
     tags: ['快餐', '汉堡', '薯条'],
+    promotions: [
+      { type: 'fullReduction', minAmount: 25, discount: 4, description: '满25减4' },
+      { type: 'fullReduction', minAmount: 40, discount: 8, description: '满40减8' }
+    ],
     dishes: [
       { id: 201, name: '麦辣鸡腿堡', price: 19.9, image: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=spicy%20chicken%20burger%20mcdonalds%20style%20food%20photo&image_size=square', description: '经典麦辣鸡腿汉堡', sales: 350 },
       { id: 202, name: '巨无霸', price: 24.8, image: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=big%20mac%20burger%20food%20photo&image_size=square', description: '双层牛肉饼经典巨无霸', sales: 290 },
@@ -51,6 +59,10 @@ const shops = [
     deliveryFee: 4,
     minOrder: 25,
     tags: ['中式快餐', '米饭', '套餐'],
+    promotions: [
+      { type: 'fullReduction', minAmount: 35, discount: 6, description: '满35减6' },
+      { type: 'fullReduction', minAmount: 60, discount: 15, description: '满60减15' }
+    ],
     dishes: [
       { id: 301, name: '香滑蒸蛋', price: 6.5, image: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=steamed%20egg%20custard%20chinese%20food%20photo&image_size=square', description: '嫩滑蒸水蛋', sales: 520 },
       { id: 302, name: '香菇滑鸡饭', price: 26.8, image: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=steamed%20chicken%20with%20mushroom%20rice%20chinese%20food%20photo&image_size=square', description: '香菇滑鸡配米饭套餐', sales: 340 },
@@ -67,6 +79,10 @@ const shops = [
     deliveryFee: 8,
     minOrder: 30,
     tags: ['披萨', '意面', '西餐'],
+    promotions: [
+      { type: 'fullReduction', minAmount: 50, discount: 10, description: '满50减10' },
+      { type: 'fullReduction', minAmount: 100, discount: 25, description: '满100减25' }
+    ],
     dishes: [
       { id: 401, name: '超级至尊披萨', price: 89.9, image: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=supreme%20pizza%20with%20toppings%20food%20photo&image_size=square', description: '12寸超级至尊披萨', sales: 180 },
       { id: 402, name: '意式肉酱面', price: 36.8, image: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=spaghetti%20bolognese%20italian%20food%20photo&image_size=square', description: '经典意大利肉酱面', sales: 260 },
@@ -110,7 +126,7 @@ app.get('/api/shops/:id', (req, res) => {
 });
 
 app.post('/api/orders', (req, res) => {
-  const { shopId, items, address, name, phone, totalPrice, deliveryFee } = req.body;
+  const { shopId, items, address, name, phone, totalPrice, deliveryFee, originalPrice, discountAmount, appliedPromotion } = req.body;
   
   if (!shopId || !items || items.length === 0 || !address || !name || !phone) {
     return res.status(400).json({ code: 400, message: '参数不完整' });
@@ -133,6 +149,9 @@ app.post('/api/orders', (req, res) => {
     phone,
     totalPrice,
     deliveryFee: orderDeliveryFee,
+    originalPrice: originalPrice || totalPrice,
+    discountAmount: discountAmount || 0,
+    appliedPromotion: appliedPromotion || null,
     status: 'pending',
     statusText: '等待商家接单',
     createdAt: new Date().toISOString()

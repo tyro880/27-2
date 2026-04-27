@@ -58,12 +58,23 @@
         <div class="section-title">订单金额</div>
         <div class="summary-row">
           <span class="summary-label">商品小计</span>
-          <span class="summary-value">¥{{ (checkoutData.totalPrice - checkoutData.deliveryFee).toFixed(1) }}</span>
+          <span class="summary-value">¥{{ (checkoutData.subtotal || checkoutData.totalPrice - checkoutData.deliveryFee).toFixed(1) }}</span>
         </div>
         <div class="summary-row">
           <span class="summary-label">配送费</span>
           <span class="summary-value">¥{{ checkoutData.deliveryFee.toFixed(1) }}</span>
         </div>
+        <template v-if="checkoutData.discountAmount > 0">
+          <div class="summary-row discount-row">
+            <span class="summary-label">
+              满减优惠
+              <span v-if="checkoutData.appliedPromotion" class="promotion-tag-small">
+                {{ checkoutData.appliedPromotion.description }}
+              </span>
+            </span>
+            <span class="summary-value discount-value">-¥{{ checkoutData.discountAmount.toFixed(1) }}</span>
+          </div>
+        </template>
         <div class="summary-total">
           <span class="label">合计</span>
           <span class="value">¥{{ checkoutData.totalPrice.toFixed(1) }}</span>
@@ -122,6 +133,9 @@ const submitOrder = async () => {
   
   submitting.value = true
   
+  const subtotal = checkoutData.value.subtotal || (checkoutData.value.totalPrice - checkoutData.value.deliveryFee)
+  const originalPrice = subtotal + checkoutData.value.deliveryFee
+  
   try {
     const response = await fetch('/api/orders', {
       method: 'POST',
@@ -135,7 +149,10 @@ const submitOrder = async () => {
         name: form.value.name,
         phone: form.value.phone,
         totalPrice: checkoutData.value.totalPrice,
-        deliveryFee: checkoutData.value.deliveryFee
+        deliveryFee: checkoutData.value.deliveryFee,
+        originalPrice,
+        discountAmount: checkoutData.value.discountAmount || 0,
+        appliedPromotion: checkoutData.value.appliedPromotion
       })
     })
     

@@ -24,6 +24,16 @@
         </div>
       </div>
       
+      <div v-if="shop.promotions && shop.promotions.length > 0" class="promotion-banner">
+        <div class="promotion-banner-title">🎉 限时优惠</div>
+        <div class="promotion-banner-items">
+          <div v-for="promo in shop.promotions" :key="promo.description" class="promotion-item">
+            <span class="promotion-tag">减</span>
+            <span class="promotion-desc">{{ promo.description }}</span>
+          </div>
+        </div>
+      </div>
+      
       <div class="dishes-list">
         <div v-for="dish in shop.dishes" :key="dish.id" class="dish-item">
           <img :src="dish.image" :alt="dish.name" class="dish-image" />
@@ -187,20 +197,48 @@ const goBack = () => {
   router.back()
 }
 
+const calculatePromotion = (subtotal) => {
+  if (!shop.value || !shop.value.promotions || shop.value.promotions.length === 0) {
+    return { discount: 0, promotion: null }
+  }
+  
+  let bestDiscount = 0
+  let bestPromotion = null
+  
+  for (const promo of shop.value.promotions) {
+    if (promo.type === 'fullReduction' && subtotal >= promo.minAmount) {
+      if (promo.discount > bestDiscount) {
+        bestDiscount = promo.discount
+        bestPromotion = promo
+      }
+    }
+  }
+  
+  return { discount: bestDiscount, promotion: bestPromotion }
+}
+
 const goToCheckout = () => {
   if (!canCheckout.value) return
+  
+  const subtotal = cartTotalPrice.value
+  const deliveryFee = shop.value.deliveryFee
+  const { discount, promotion } = calculatePromotion(subtotal)
+  const totalPrice = Math.max(0, subtotal + deliveryFee - discount)
   
   const checkoutData = {
     shopId: shop.value.id,
     shopName: shop.value.name,
-    deliveryFee: shop.value.deliveryFee,
+    deliveryFee,
     items: cartItems.value.map(item => ({
       dishId: item.dish.id,
       name: item.dish.name,
       price: item.dish.price,
       count: item.count
     })),
-    totalPrice: cartTotalPrice.value + shop.value.deliveryFee
+    subtotal,
+    discountAmount: discount,
+    appliedPromotion: promotion,
+    totalPrice
   }
   
   localStorage.setItem('checkoutData', JSON.stringify(checkoutData))
