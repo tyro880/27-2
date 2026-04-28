@@ -173,6 +173,10 @@
           <span class="order-detail-value">{{ formatTime(order.createdAt) }}</span>
         </div>
       </div>
+      
+      <div v-if="canReview" class="action-section">
+        <button class="review-btn" @click="goToReview">去评价</button>
+      </div>
     </template>
     
     <div v-else class="empty-state">
@@ -183,7 +187,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onActivated, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onActivated, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 const route = useRoute()
@@ -192,6 +196,10 @@ const router = useRouter()
 const order = ref(null)
 const loading = ref(true)
 const ws = ref(null)
+
+const canReview = computed(() => {
+  return order.value && order.value.status === 'completed' && !order.value.isReviewed
+})
 
 const fetchOrderDetail = async () => {
   loading.value = true
@@ -259,6 +267,10 @@ const goBack = () => {
   router.back()
 }
 
+const goToReview = () => {
+  router.push(`/orders/${route.params.id}/review`)
+}
+
 onMounted(() => {
   fetchOrderDetail()
   connectWebSocket()
@@ -312,5 +324,33 @@ onUnmounted(() => {
   font-size: 16px;
   font-weight: 600;
   color: #ff3b30;
+}
+
+.action-section {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 16px;
+  background: white;
+  border-top: 1px solid #f0f0f0;
+  z-index: 100;
+}
+
+.review-btn {
+  width: 100%;
+  height: 44px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #ff6b35 0%, #ff9500 100%);
+  color: white;
+  font-size: 16px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.review-btn:active {
+  transform: scale(0.98);
 }
 </style>

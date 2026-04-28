@@ -130,6 +130,8 @@ const shops = [
 
 let orders = [];
 let orderIdCounter = 1000;
+let reviews = [];
+let reviewIdCounter = 1000;
 
 app.get('/api/shops', (req, res) => {
   res.json({
@@ -215,7 +217,8 @@ app.post('/api/orders', (req, res) => {
     isGroupOrder: isGroupOrder || false,
     roomId: roomId || null,
     groupParticipants: processedParticipants,
-    perPersonPrice: processedPerPersonPrice
+    perPersonPrice: processedPerPersonPrice,
+    isReviewed: false
   };
   
   orders.unshift(order);
@@ -358,6 +361,84 @@ app.post('/api/rider/orders/:id/deliver', (req, res) => {
   res.json({
     code: 200,
     data: result.order
+  });
+});
+
+app.post('/api/orders/:id/review', (req, res) => {
+  const orderId = parseInt(req.params.id);
+  const { rating, content } = req.body;
+  
+  const order = orders.find(o => o.id === orderId);
+  
+  if (!order) {
+    return res.status(404).json({ code: 404, message: '订单不存在' });
+  }
+  
+  if (order.status !== ORDER_STATES.COMPLETED) {
+    return res.status(400).json({ code: 400, message: '只有已完成的订单才能评价' });
+  }
+  
+  if (order.isReviewed) {
+    return res.status(400).json({ code: 400, message: '该订单已评价' });
+  }
+  
+  if (!rating || rating < 1 || rating > 5) {
+    return res.status(400).json({ code: 400, message: '评分必须在1-5星之间' });
+  }
+  
+  const review = {
+    id: reviewIdCounter++,
+    orderId: order.id,
+    shopId: order.shopId,
+    shopName: order.shopName,
+    rating,
+    content: content || '',
+    createdAt: new Date().toISOString()
+  };
+  
+  reviews.unshift(review);
+  
+  order.isReviewed = true;
+  order.reviewId = review.id;
+  
+  res.json({
+    code: 200,
+    data: review
+  });
+});
+
+app.get('/api/merchant/reviews', (req, res) => {
+  const { shopId } = req.query;
+  
+  if (!shopId) {
+    return res.status(400).json({ code: 400, message: '缺少商家ID' });
+  }
+  
+  const shopReviews = reviews.filter(review => review.shopId === parseInt(shopId));
+  
+  res.json({
+    code: 200,
+    data: shopReviews
+  });
+});
+
+app.get('/api/orders/:id/review-status', (req, res) => {
+  const orderId = parseInt(req.params.id);
+  const order = orders.find(o => o.id === orderId);
+  
+  if (!order) {
+    return res.status(404).json({ code: 404, message: '订单不存在' });
+  }
+  
+  const canReview = order.status === ORDER_STATES.COMPLETED && !order.isReviewed;
+  
+  res.json({
+    code: 200,
+    data: {
+      canReview,
+      isReviewed: order.isReviewed,
+      reviewId: order.reviewId || null
+    }
   });
 });
 

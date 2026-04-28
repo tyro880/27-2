@@ -4,6 +4,7 @@ import ShopView from '../views/ShopView.vue'
 import CheckoutView from '../views/CheckoutView.vue'
 import OrdersView from '../views/OrdersView.vue'
 import OrderDetailView from '../views/OrderDetailView.vue'
+import ReviewView from '../views/ReviewView.vue'
 import MerchantView from '../views/MerchantView.vue'
 import RiderView from '../views/RiderView.vue'
 
@@ -32,6 +33,11 @@ const routes = [
     path: '/orders/:id',
     name: 'order-detail',
     component: OrderDetailView
+  },
+  {
+    path: '/orders/:id/review',
+    name: 'order-review',
+    component: ReviewView
   },
   {
     path: '/merchant',
