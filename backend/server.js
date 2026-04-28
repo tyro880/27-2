@@ -12,6 +12,35 @@ const wss = new WebSocket.Server({ server });
 const rooms = new Map();
 const ROOM_TIMEOUT = 15 * 60 * 1000;
 
+const ORDER_STATES = {
+  PENDING: 'pending',
+  ACCEPTED: 'accepted',
+  REJECTED: 'rejected',
+  DELIVERING: 'delivering',
+  COMPLETED: 'completed'
+};
+
+const ORDER_STATE_TEXTS = {
+  pending: '等待商家接单',
+  accepted: '商家已接单，正在制作',
+  rejected: '商家已拒绝接单',
+  delivering: '骑手已取餐，正在配送',
+  completed: '订单已完成'
+};
+
+const VALID_STATE_TRANSITIONS = {
+  [ORDER_STATES.PENDING]: [ORDER_STATES.ACCEPTED, ORDER_STATES.REJECTED],
+  [ORDER_STATES.ACCEPTED]: [ORDER_STATES.DELIVERING],
+  [ORDER_STATES.DELIVERING]: [ORDER_STATES.COMPLETED],
+  [ORDER_STATES.REJECTED]: [],
+  [ORDER_STATES.COMPLETED]: []
+};
+
+const validateStateTransition = (currentState, newState) => {
+  const validTransitions = VALID_STATE_TRANSITIONS[currentState] || [];
+  return validTransitions.includes(newState);
+};
+
 app.use(cors());
 app.use(bodyParser.json());
 
@@ -180,8 +209,8 @@ app.post('/api/orders', (req, res) => {
     originalPrice: originalPrice || totalPrice,
     discountAmount: discountAmount || 0,
     appliedPromotion: appliedPromotion || null,
-    status: 'pending',
-    statusText: '等待商家接单',
+    status: ORDER_STATES.PENDING,
+    statusText: ORDER_STATE_TEXTS[ORDER_STATES.PENDING],
     createdAt: new Date().toISOString(),
     isGroupOrder: isGroupOrder || false,
     roomId: roomId || null,
@@ -191,26 +220,49 @@ app.post('/api/orders', (req, res) => {
   
   orders.unshift(order);
   
-  setTimeout(() => {
-    order.status = 'accepted';
-    order.statusText = '商家已接单，正在制作';
-  }, 3000);
-  
-  setTimeout(() => {
-    order.status = 'delivering';
-    order.statusText = '骑手已取餐，正在配送';
-  }, 8000);
-  
-  setTimeout(() => {
-    order.status = 'completed';
-    order.statusText = '订单已完成';
-  }, 15000);
-  
   res.json({
     code: 200,
     data: order
   });
 });
+
+const broadcastOrderUpdate = (order) => {
+  const message = {
+    type: 'orderStatusUpdated',
+    orderId: order.id,
+    status: order.status,
+    statusText: order.statusText,
+    order: order
+  };
+  
+  wss.clients.forEach((ws) => {
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(message));
+    }
+  });
+};
+
+const updateOrderStatus = (orderId, newState) => {
+  const order = orders.find(o => o.id === orderId);
+  if (!order) {
+    return { success: false, message: '订单不存在' };
+  }
+  
+  if (!validateStateTransition(order.status, newState)) {
+    return { 
+      success: false, 
+      message: `无效的状态转换: ${order.status} -> ${newState}` 
+    };
+  }
+  
+  order.status = newState;
+  order.statusText = ORDER_STATE_TEXTS[newState];
+  order.updatedAt = new Date().toISOString();
+  
+  broadcastOrderUpdate(order);
+  
+  return { success: true, order };
+};
 
 app.get('/api/orders', (req, res) => {
   res.json({
@@ -230,6 +282,82 @@ app.get('/api/orders/:id', (req, res) => {
   res.json({
     code: 200,
     data: order
+  });
+});
+
+app.get('/api/merchant/orders', (req, res) => {
+  const pendingOrders = orders.filter(order => order.status === ORDER_STATES.PENDING);
+  
+  res.json({
+    code: 200,
+    data: pendingOrders
+  });
+});
+
+app.post('/api/merchant/orders/:id/accept', (req, res) => {
+  const orderId = parseInt(req.params.id);
+  const result = updateOrderStatus(orderId, ORDER_STATES.ACCEPTED);
+  
+  if (!result.success) {
+    return res.status(400).json({ code: 400, message: result.message });
+  }
+  
+  res.json({
+    code: 200,
+    data: result.order
+  });
+});
+
+app.post('/api/merchant/orders/:id/reject', (req, res) => {
+  const orderId = parseInt(req.params.id);
+  const result = updateOrderStatus(orderId, ORDER_STATES.REJECTED);
+  
+  if (!result.success) {
+    return res.status(400).json({ code: 400, message: result.message });
+  }
+  
+  res.json({
+    code: 200,
+    data: result.order
+  });
+});
+
+app.get('/api/rider/orders', (req, res) => {
+  const readyOrders = orders.filter(order => 
+    order.status === ORDER_STATES.ACCEPTED || order.status === ORDER_STATES.DELIVERING
+  );
+  
+  res.json({
+    code: 200,
+    data: readyOrders
+  });
+});
+
+app.post('/api/rider/orders/:id/pickup', (req, res) => {
+  const orderId = parseInt(req.params.id);
+  const result = updateOrderStatus(orderId, ORDER_STATES.DELIVERING);
+  
+  if (!result.success) {
+    return res.status(400).json({ code: 400, message: result.message });
+  }
+  
+  res.json({
+    code: 200,
+    data: result.order
+  });
+});
+
+app.post('/api/rider/orders/:id/deliver', (req, res) => {
+  const orderId = parseInt(req.params.id);
+  const result = updateOrderStatus(orderId, ORDER_STATES.COMPLETED);
+  
+  if (!result.success) {
+    return res.status(400).json({ code: 400, message: result.message });
+  }
+  
+  res.json({
+    code: 200,
+    data: result.order
   });
 });
 
