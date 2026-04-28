@@ -110,9 +110,12 @@ const fetchOrders = async () => {
 }
 
 const connectWebSocket = () => {
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-  const wsUrl = `${protocol}//${window.location.host}`
+  const wsUrl = 'ws://localhost:8081'
   ws.value = new WebSocket(wsUrl)
+  
+  ws.value.onopen = () => {
+    console.log('骑手端 WebSocket 连接成功')
+  }
   
   ws.value.onmessage = (event) => {
     const message = JSON.parse(event.data)
@@ -122,7 +125,12 @@ const connectWebSocket = () => {
   }
   
   ws.value.onclose = () => {
+    console.log('骑手端 WebSocket 连接关闭，尝试重连...')
     setTimeout(connectWebSocket, 3000)
+  }
+  
+  ws.value.onerror = (error) => {
+    console.error('骑手端 WebSocket 错误:', error)
   }
 }
 

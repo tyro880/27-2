@@ -9,49 +9,64 @@
     
     <template v-else-if="order">
       <div class="order-detail-section">
-        <div class="status-steps">
-          <div 
-            class="status-step" 
-            :class="{ 
-              active: ['pending', 'accepted', 'delivering', 'completed'].includes(order.status),
-              completed: ['accepted', 'delivering', 'completed'].includes(order.status)
-            }"
-          >
-            <div class="status-step-icon">{{ order.status === 'pending' || ['accepted', 'delivering', 'completed'].includes(order.status) ? '✓' : '1' }}</div>
-            <span class="status-step-label">下单成功</span>
+        <template v-if="order.status !== 'rejected'">
+          <div class="status-steps">
+            <div 
+              class="status-step" 
+              :class="{ 
+                active: ['pending', 'accepted', 'delivering', 'completed'].includes(order.status),
+                completed: ['accepted', 'delivering', 'completed'].includes(order.status)
+              }"
+            >
+              <div class="status-step-icon">{{ order.status === 'pending' || ['accepted', 'delivering', 'completed'].includes(order.status) ? '✓' : '1' }}</div>
+              <span class="status-step-label">下单成功</span>
+            </div>
+            <div 
+              class="status-step" 
+              :class="{ 
+                active: ['accepted', 'delivering', 'completed'].includes(order.status),
+                completed: ['delivering', 'completed'].includes(order.status)
+              }"
+            >
+              <div class="status-step-icon">{{ ['accepted', 'delivering', 'completed'].includes(order.status) ? '✓' : '2' }}</div>
+              <span class="status-step-label">商家接单</span>
+            </div>
+            <div 
+              class="status-step" 
+              :class="{ 
+                active: ['delivering', 'completed'].includes(order.status),
+                completed: order.status === 'completed'
+              }"
+            >
+              <div class="status-step-icon">{{ ['delivering', 'completed'].includes(order.status) ? '✓' : '3' }}</div>
+              <span class="status-step-label">配送中</span>
+            </div>
+            <div 
+              class="status-step" 
+              :class="{ 
+                active: order.status === 'completed',
+                completed: order.status === 'completed'
+              }"
+            >
+              <div class="status-step-icon">{{ order.status === 'completed' ? '✓' : '4' }}</div>
+              <span class="status-step-label">已完成</span>
+            </div>
           </div>
-          <div 
-            class="status-step" 
-            :class="{ 
-              active: ['accepted', 'delivering', 'completed'].includes(order.status),
-              completed: ['delivering', 'completed'].includes(order.status)
-            }"
-          >
-            <div class="status-step-icon">{{ ['accepted', 'delivering', 'completed'].includes(order.status) ? '✓' : '2' }}</div>
-            <span class="status-step-label">商家接单</span>
+        </template>
+        
+        <template v-else>
+          <div class="rejected-status">
+            <div class="rejected-icon">✗</div>
+            <div class="rejected-text">订单已取消</div>
           </div>
-          <div 
-            class="status-step" 
-            :class="{ 
-              active: ['delivering', 'completed'].includes(order.status),
-              completed: order.status === 'completed'
-            }"
-          >
-            <div class="status-step-icon">{{ ['delivering', 'completed'].includes(order.status) ? '✓' : '3' }}</div>
-            <span class="status-step-label">配送中</span>
-          </div>
-          <div 
-            class="status-step" 
-            :class="{ 
-              active: order.status === 'completed',
-              completed: order.status === 'completed'
-            }"
-          >
-            <div class="status-step-icon">{{ order.status === 'completed' ? '✓' : '4' }}</div>
-            <span class="status-step-label">已完成</span>
-          </div>
-        </div>
-        <div style="text-align: center; padding: 0 0 12px; font-size: 14px; color: #666;">
+        </template>
+        
+        <div 
+          class="status-text" 
+          :class="{ 
+            'rejected-status-text': order.status === 'rejected'
+          }"
+        >
           {{ order.statusText }}
         </div>
       </div>
@@ -168,7 +183,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onActivated } from 'vue'
+import { ref, onMounted, onActivated, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 const route = useRoute()
@@ -176,6 +191,7 @@ const router = useRouter()
 
 const order = ref(null)
 const loading = ref(true)
+const ws = ref(null)
 
 const fetchOrderDetail = async () => {
   loading.value = true
@@ -190,6 +206,42 @@ const fetchOrderDetail = async () => {
   } finally {
     loading.value = false
   }
+}
+
+const connectWebSocket = () => {
+  const wsUrl = 'ws://localhost:8081'
+  ws.value = new WebSocket(wsUrl)
+  
+  ws.value.onopen = () => {
+    console.log('订单详情页 WebSocket 连接成功')
+  }
+  
+  ws.value.onmessage = (event) => {
+    const message = JSON.parse(event.data)
+    if (message.type === 'orderStatusUpdated' && message.orderId === parseInt(route.params.id)) {
+      fetchOrderDetail()
+    }
+  }
+  
+  ws.value.onclose = () => {
+    console.log('订单详情页 WebSocket 连接关闭，尝试重连...')
+    setTimeout(connectWebSocket, 3000)
+  }
+  
+  ws.value.onerror = (error) => {
+    console.error('订单详情页 WebSocket 错误:', error)
+  }
+}
+
+const disconnectWebSocket = () => {
+  if (ws.value) {
+    ws.value.close()
+    ws.value = null
+  }
+}
+
+const isOrderCompleted = (status) => {
+  return ['completed', 'rejected'].includes(status)
 }
 
 const formatTime = (isoString) => {
@@ -209,17 +261,56 @@ const goBack = () => {
 
 onMounted(() => {
   fetchOrderDetail()
-  
-  const interval = setInterval(() => {
-    if (order.value && order.value.status !== 'completed') {
-      fetchOrderDetail()
-    }
-  }, 3000)
-  
-  return () => clearInterval(interval)
+  connectWebSocket()
 })
 
 onActivated(() => {
   fetchOrderDetail()
 })
+
+onUnmounted(() => {
+  disconnectWebSocket()
+})
 </script>
+
+<style scoped>
+.status-text {
+  text-align: center;
+  padding: 0 0 12px;
+  font-size: 14px;
+  color: #666;
+}
+
+.rejected-status-text {
+  color: #ff3b30;
+  font-weight: 500;
+}
+
+.rejected-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 0;
+}
+
+.rejected-icon {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ff3b30 0%, #ff6b6b 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-size: 32px;
+  font-weight: bold;
+  margin-bottom: 12px;
+}
+
+.rejected-text {
+  font-size: 16px;
+  font-weight: 600;
+  color: #ff3b30;
+}
+</style>
