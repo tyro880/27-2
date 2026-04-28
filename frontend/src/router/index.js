@@ -7,6 +7,7 @@ import OrderDetailView from '../views/OrderDetailView.vue'
 import ReviewView from '../views/ReviewView.vue'
 import MerchantView from '../views/MerchantView.vue'
 import RiderView from '../views/RiderView.vue'
+import AddressesView from '../views/AddressesView.vue'
 
 const routes = [
   {
@@ -48,6 +49,11 @@ const routes = [
     path: '/rider',
     name: 'rider',
     component: RiderView
+  },
+  {
+    path: '/addresses',
+    name: 'addresses',
+    component: AddressesView
   }
 ]
 

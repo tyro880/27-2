@@ -11,33 +11,23 @@
     </div>
     
     <template v-else>
-      <div class="section">
-        <div class="section-title">收货信息</div>
-        <div class="form-group">
-          <label class="form-label">收货人</label>
-          <input 
-            v-model="form.name" 
-            type="text" 
-            placeholder="请输入收货人姓名" 
-            class="form-input"
-          />
+      <div class="section" @click="goToAddresses">
+        <div class="section-title">
+          收货地址
+          <span class="change-text">更换 ></span>
         </div>
-        <div class="form-group">
-          <label class="form-label">联系电话</label>
-          <input 
-            v-model="form.phone" 
-            type="tel" 
-            placeholder="请输入联系电话" 
-            class="form-input"
-          />
+        <div v-if="selectedAddress" class="address-display">
+          <div class="address-header">
+            <span class="address-name">{{ selectedAddress.name }}</span>
+            <span class="address-phone">{{ selectedAddress.phone }}</span>
+            <span v-if="selectedAddress.isDefault" class="default-tag">默认</span>
+          </div>
+          <div class="address-detail">{{ selectedAddress.address }}</div>
         </div>
-        <div class="form-group">
-          <label class="form-label">收货地址</label>
-          <textarea 
-            v-model="form.address" 
-            placeholder="请输入详细收货地址" 
-            class="form-textarea"
-          ></textarea>
+        <div v-else class="address-empty">
+          <span class="empty-icon">📍</span>
+          <span class="empty-text">请添加收货地址</span>
+          <span class="arrow">></span>
         </div>
       </div>
       
@@ -129,26 +119,24 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onActivated } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 
 const router = useRouter()
 const route = useRoute()
 
 const checkoutData = ref(null)
-const form = ref({
-  name: '',
-  phone: '',
-  address: ''
-})
+const selectedAddress = ref(null)
+const addresses = ref([])
 const submitting = ref(false)
 const showToast = ref(false)
 const toastMessage = ref('')
 
 const canSubmit = computed(() => {
-  return form.value.name && 
-         form.value.phone && 
-         form.value.address &&
+  return selectedAddress.value && 
+         selectedAddress.value.name && 
+         selectedAddress.value.phone && 
+         selectedAddress.value.address &&
          !submitting.value
 })
 
@@ -158,6 +146,32 @@ const showToastMessage = (message) => {
   setTimeout(() => {
     showToast.value = false
   }, 2000)
+}
+
+const fetchAddresses = async () => {
+  try {
+    const response = await fetch('/api/addresses')
+    const result = await response.json()
+    if (result.code === 200) {
+      addresses.value = result.data
+      
+      if (!selectedAddress.value) {
+        const defaultAddr = addresses.value.find(a => a.isDefault)
+        if (defaultAddr) {
+          selectedAddress.value = defaultAddr
+        } else if (addresses.value.length > 0) {
+          selectedAddress.value = addresses.value[0]
+        }
+      }
+    }
+  } catch (error) {
+    console.error('获取地址列表失败:', error)
+  }
+}
+
+const goToAddresses = () => {
+  localStorage.removeItem('selectedAddress')
+  router.push('/addresses?select=true')
 }
 
 const submitOrder = async () => {
@@ -171,9 +185,9 @@ const submitOrder = async () => {
   const orderData = {
     shopId: checkoutData.value.shopId,
     items: checkoutData.value.items,
-    address: form.value.address,
-    name: form.value.name,
-    phone: form.value.phone,
+    address: selectedAddress.value.address,
+    name: selectedAddress.value.name,
+    phone: selectedAddress.value.phone,
     totalPrice: checkoutData.value.totalPrice,
     deliveryFee: checkoutData.value.deliveryFee,
     originalPrice,
@@ -224,5 +238,97 @@ onMounted(() => {
   if (savedData) {
     checkoutData.value = JSON.parse(savedData)
   }
+  
+  fetchAddresses()
+})
+
+onActivated(() => {
+  const savedAddress = localStorage.getItem('selectedAddress')
+  if (savedAddress) {
+    selectedAddress.value = JSON.parse(savedAddress)
+    localStorage.removeItem('selectedAddress')
+  }
 })
 </script>
+
+<style scoped>
+.checkout-view {
+  min-height: 100vh;
+}
+
+.address-display {
+  cursor: pointer;
+}
+
+.address-display .address-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.address-display .address-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: #333;
+}
+
+.address-display .address-phone {
+  font-size: 14px;
+  color: #666;
+}
+
+.address-display .default-tag {
+  background: linear-gradient(135deg, #ff6b35 0%, #ff9500 100%);
+  color: white;
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.address-display .address-detail {
+  font-size: 14px;
+  color: #666;
+  line-height: 1.5;
+}
+
+.address-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.address-empty .empty-icon {
+  font-size: 24px;
+}
+
+.address-empty .empty-text {
+  flex: 1;
+  color: #999;
+  font-size: 14px;
+}
+
+.address-empty .arrow {
+  color: #ccc;
+  font-size: 14px;
+}
+
+.section {
+  cursor: default;
+}
+
+.section-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.change-text {
+  font-size: 13px;
+  color: #ff6b35;
+  font-weight: 400;
+}
+</style>

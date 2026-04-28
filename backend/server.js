@@ -132,6 +132,8 @@ let orders = [];
 let orderIdCounter = 1000;
 let reviews = [];
 let reviewIdCounter = 1000;
+let addresses = [];
+let addressIdCounter = 1000;
 
 app.get('/api/shops', (req, res) => {
   res.json({
@@ -732,6 +734,144 @@ wss.on('connection', (ws) => {
 
   ws.on('error', (error) => {
     console.error('WebSocket 错误:', error);
+  });
+});
+
+app.get('/api/addresses', (req, res) => {
+  res.json({
+    code: 200,
+    data: addresses
+  });
+});
+
+app.get('/api/addresses/:id', (req, res) => {
+  const addressId = parseInt(req.params.id);
+  const address = addresses.find(a => a.id === addressId);
+  
+  if (!address) {
+    return res.status(404).json({ code: 404, message: '地址不存在' });
+  }
+  
+  res.json({
+    code: 200,
+    data: address
+  });
+});
+
+app.get('/api/addresses/default', (req, res) => {
+  const defaultAddress = addresses.find(a => a.isDefault === true);
+  
+  res.json({
+    code: 200,
+    data: defaultAddress || null
+  });
+});
+
+app.post('/api/addresses', (req, res) => {
+  const { name, phone, address, isDefault } = req.body;
+  
+  if (!name || !phone || !address) {
+    return res.status(400).json({ code: 400, message: '参数不完整' });
+  }
+  
+  let shouldBeDefault = isDefault;
+  
+  if (shouldBeDefault) {
+    addresses.forEach(a => {
+      a.isDefault = false;
+    });
+  }
+  
+  if (addresses.length === 0) {
+    shouldBeDefault = true;
+  }
+  
+  const newAddress = {
+    id: addressIdCounter++,
+    name,
+    phone,
+    address,
+    isDefault: shouldBeDefault || (addresses.length === 0),
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+  
+  addresses.push(newAddress);
+  
+  res.json({
+    code: 200,
+    data: newAddress
+  });
+});
+
+app.put('/api/addresses/:id', (req, res) => {
+  const addressId = parseInt(req.params.id);
+  const { name, phone, address, isDefault } = req.body;
+  
+  const index = addresses.findIndex(a => a.id === addressId);
+  if (index === -1) {
+    return res.status(404).json({ code: 404, message: '地址不存在' });
+  }
+  
+  if (isDefault) {
+    addresses.forEach(a => {
+      if (a.id !== addressId) {
+        a.isDefault = false;
+      }
+    });
+  }
+  
+  addresses[index] = {
+    ...addresses[index],
+    name: name || addresses[index].name,
+    phone: phone || addresses[index].phone,
+    address: address || addresses[index].address,
+    isDefault: isDefault !== undefined ? isDefault : addresses[index].isDefault,
+    updatedAt: new Date().toISOString()
+  };
+  
+  res.json({
+    code: 200,
+    data: addresses[index]
+  });
+});
+
+app.put('/api/addresses/:id/default', (req, res) => {
+  const addressId = parseInt(req.params.id);
+  
+  const address = addresses.find(a => a.id === addressId);
+  if (!address) {
+    return res.status(404).json({ code: 404, message: '地址不存在' });
+  }
+  
+  addresses.forEach(a => {
+    a.isDefault = a.id === addressId;
+  });
+  
+  res.json({
+    code: 200,
+    data: address
+  });
+});
+
+app.delete('/api/addresses/:id', (req, res) => {
+  const addressId = parseInt(req.params.id);
+  
+  const index = addresses.findIndex(a => a.id === addressId);
+  if (index === -1) {
+    return res.status(404).json({ code: 404, message: '地址不存在' });
+  }
+  
+  const wasDefault = addresses[index].isDefault;
+  addresses.splice(index, 1);
+  
+  if (wasDefault && addresses.length > 0) {
+    addresses[0].isDefault = true;
+  }
+  
+  res.json({
+    code: 200,
+    message: '删除成功'
   });
 });
 
